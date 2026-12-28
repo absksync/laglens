@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# macOS
+.DS_Store
+.AppleDouble
+
+# IDE configurations
+.vscode/
+.idea/
+
+# Testing and development
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Network measurement datasets
+data/*
+!data/trials.template.csv
+
+# Network packet captures
+*.pcap
+*.pcapng
+
+# Generated reports and logs
+reports/
+logs/
+*.log
+
+# Temporary files
+*.tmp
+*.bak
