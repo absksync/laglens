@@ -1,4 +1,4 @@
-"""Choose the highest tested TCP cap that passes every block."""
+"""Select a tested traffic setting using three paired trials per level."""
 
 import argparse
 import json
@@ -8,33 +8,34 @@ from statistics import median
 
 from .calibration import LOAD_PCTS
 from .export import flatten
+from .profiles import PROFILES
 
 
-DEFAULTS = {
-    "delta_p95_ms": 10.0,
-    "delta_p99_ms": 25.0,
-    "delta_jitter_ms": 3.0,
-    "loaded_missed_pct": 1.0,
-}
+DEFAULTS = PROFILES["balanced"]
 
 
 def finite(x):
-    """Check whether a measurement is a valid finite number."""
+    """Check whether a value is a valid finite number."""
 
     return type(x) in (int, float) and math.isfinite(x)
 
 
-def evaluate(rows, **overrides):
-    """Evaluate all experimental traffic levels."""
+def evaluate(rows, profile="balanced", **overrides):
+    """Evaluate experimental results using a selected profile."""
+
+    if (
+        profile not in PROFILES
+        or overrides.keys() - DEFAULTS.keys()
+    ):
+        raise ValueError("Unknown profile or threshold.")
 
     limits = {
-        **DEFAULTS,
+        **PROFILES[profile],
         **overrides,
     }
 
     if (
-        limits.keys() != DEFAULTS.keys()
-        or any(
+        any(
             not finite(x) or x < 0
             for x in limits.values()
         )
@@ -46,7 +47,7 @@ def evaluate(rows, **overrides):
 
     if len(rows) != 3 * len(levels):
         raise ValueError(
-            "Expected one complete batch of 21 trials."
+            "Expected a complete batch."
         )
 
     results = []
@@ -87,6 +88,19 @@ def evaluate(rows, **overrides):
 
             raise ValueError("Invalid TCP target.")
 
+        rates = [
+            r["received_mbps"]
+            for r in group
+        ]
+
+        if any(
+            not finite(x) or x <= 0
+            for x in rates
+        ):
+            raise ValueError(
+                "Invalid receiver throughput."
+            )
+
         failures = {}
 
         for row in group:
@@ -121,27 +135,38 @@ def evaluate(rows, **overrides):
         results.append({
             "load_pct": level,
             "target_mbps": cap,
-            "received_mbps": median(
-                r["received_mbps"] for r in group
-            ),
+            "received_mbps": median(rates),
             "passed": 3 - len(failures),
             "failures": failures,
         })
 
+    bulk = profile == "bulk"
+
+    score = (
+        "received_mbps"
+        if bulk
+        else "target_mbps"
+    )
+
     eligible = [
         r for r in results
-        if r["target_mbps"] is not None
-        and r["passed"] == 3
+        if r["passed"] == 3
+        and (
+            bulk
+            or r["target_mbps"] is not None
+        )
     ]
 
     best = max(
         eligible,
-        key=lambda r: r["target_mbps"],
+        key=lambda r: r[score],
         default=None,
     )
 
     return {
+        "profile": profile,
         "limits": limits,
+        "rank_by": score,
         "levels": results,
         "recommendation": best,
     }
@@ -159,19 +184,30 @@ def main():
     )
 
     parser.add_argument(
+        "--profile",
+        choices=PROFILES,
+        default="balanced",
+    )
+
+    parser.add_argument(
         "--json",
         action="store_true",
     )
 
-    for key, default in DEFAULTS.items():
+    for key in DEFAULTS:
 
         parser.add_argument(
             "--" + key.replace("_", "-"),
             type=float,
-            default=default,
         )
 
     args = parser.parse_args()
+
+    overrides = {
+        k: vars(args)[k]
+        for k in DEFAULTS
+        if vars(args)[k] is not None
+    }
 
     try:
 
@@ -197,10 +233,8 @@ def main():
 
         report = evaluate(
             rows,
-            **{
-                k: getattr(args, k)
-                for k in DEFAULTS
-            },
+            args.profile,
+            **overrides,
         )
 
     except (
@@ -224,6 +258,13 @@ def main():
         )
 
         return
+
+    print(
+        "Profile:",
+        args.profile,
+        "| Limits:",
+        report["limits"],
+    )
 
     for row in report["levels"]:
 
@@ -249,7 +290,16 @@ def main():
 
     if best is None:
 
-        print("No tested cap passed all three blocks.")
+        print(
+            "No eligible setting passed all three blocks."
+        )
+
+    elif best["target_mbps"] is None:
+
+        print(
+            f"Recommended: uncapped | "
+            f"Median Rx {best['received_mbps']:.2f} Mbps"
+        )
 
     else:
 
@@ -257,6 +307,7 @@ def main():
             f"Recommended cap: "
             f"{best['target_mbps']:.2f} Mbps "
             f"({best['load_pct']}%)"
+            f" | Median Rx {best['received_mbps']:.2f} Mbps"
         )
 
 
