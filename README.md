@@ -1,117 +1,86 @@
 # LagLens
 
-An automated Wi-Fi performance testing framework for evaluating
-network responsiveness, throughput and reliability under
-controlled traffic conditions.
+**How fast can a download run before it slows down interactive traffic?**
 
-## Overview
+LagLens measures UDP round-trip time while an Android hotspot sends a TCP download to a Mac. It compares each loaded trial with its own idle baseline, then recommends a tested download setting for a selected application profile.
 
-LagLens investigates how wireless network performance changes
-as traffic load increases.
+[Run an experiment](docs/runbook.md) · [Architecture and metrics](docs/architecture.md) · [Dashboard](dashboard/app.py) · [Tests](tests/)
 
-The objective is to determine the highest sustainable throughput
-a wireless connection can deliver while maintaining acceptable
-latency and reliability for interactive applications.
+## What happened on one Wi-Fi 6 hotspot
 
-## Problem Statement
+The Mac received **202.46 Mbps** at the 25% setting. All three trials met the Balanced limits, and the median increase in p95 round-trip time was **0.887 ms**. At 50%, throughput roughly doubled to **404.93 Mbps**, but only one trial passed.
 
-High network throughput does not necessarily guarantee a
-responsive network connection.
+![Median increase in p95 RTT by target, from 0.122 ms at 10% to 37.235 ms uncapped. Balanced passed all trials only at 10% and 25%.](docs/latency.svg)
 
-Background downloads, uploads and network congestion can
-introduce significant latency variations that affect online
-gaming, video conferencing and other real-time applications.
+**Why did 50% fail if the median was below 10 ms?** LagLens checks every trial against every active limit. One trial exceeded the p99 budget with a 27.31 ms increase. Another exceeded the p95, p99 and jitter budgets. A median alone would hide both failures.
 
-LagLens aims to investigate these conditions through repeatable
-network experiments and quantitative performance analysis.
+### Recorded results
 
-## Planned Features
+The 29 December 2026 batch used three randomized blocks, seven settings and 600 UDP probes per phase. That gives 21 paired trials and 25,200 probes. Each latency column reports the median of three trial-level changes from idle.
 
-- Wi-Fi connection information collection
-- Baseline latency measurement
-- TCP throughput testing
-- UDP performance testing
-- Controlled traffic generation
-- Latency under load analysis
-- Packet loss measurement
-- Latency variation analysis
-- Automated bandwidth recommendations
-- Interactive performance visualization
-- Experimental report generation
+| Target | Median received (Mbps) | Δ p95 (ms) | Δ p99 (ms) | Δ jitter (ms) | Balanced passes |
+|:--|--:|--:|--:|--:|--:|
+| 10% | 80.988 | 0.122 | 0.687 | 0.194 | 3/3 |
+| **25%** | **202.459** | **0.887** | **4.368** | **0.694** | **3/3** |
+| 50% | 404.932 | 9.981 | 27.312 | 2.190 | 1/3 |
+| 75% | 607.215 | 27.133 | 34.503 | 5.705 | 0/3 |
+| 90% | 707.976 | 29.857 | 35.492 | 9.175 | 0/3 |
+| 100% | 756.061 | 29.899 | 31.898 | 7.890 | 0/3 |
+| Uncapped | 727.635 | 37.235 | 55.499 | 9.472 | 0/3 |
 
-## Experimental Architecture
+The median of three uncapped calibration runs was **809.92 Mbps**. The 100% setting asked iPerf3 to target that rate. The uncapped run omitted the rate target. Bulk selected 100% because its observed median throughput was the highest among eligible settings.
 
-| Component | Responsibility |
-|-----------|----------------|
-| MacBook | Network client and test controller |
-| Android smartphone | Wireless access point and traffic server |
-| iPerf3 | Controlled traffic generation |
-| Python | Test automation and performance analysis |
+No loaded probes missed the one-second deadline in this batch. One uncapped trial still had a **631.8 ms increase in p99 RTT**. Counting missed replies alone would have hidden that delay.
 
-## Technology Stack
+## Try it
 
-- Python 3.13
-- iPerf3
-- Socket Programming
-- Asyncio
-- Termux
-- Git
-
-## Project Structure
-
-| Directory | Description |
-|-----------|-------------|
-| laglens | Core networking and application modules |
-| tests | Automated software tests |
-| data | Experimental measurement datasets |
-
-## Development Setup
-
-### Clone the repository
+Use Python 3.13. Run all commands from the project root. For a new checkout of the development branch, start here.
 
 ```bash
-git clone https://github.com/absksync/laglens.git
+git clone --branch develop https://github.com/absksync/laglens.git
 cd laglens
-```
-
-### Create a virtual environment
-
-```bash
 python3.13 -m venv .venv
 source .venv/bin/activate
+python -m pip install -r requirements-dashboard.txt
+python -m unittest discover -s tests
 ```
 
-### Install iPerf3 on macOS
+The tests run without the phone. Git excludes local measurements, so a fresh checkout has no recorded batches. To collect one, follow the [Mac and Android setup guide](docs/runbook.md).
+
+### Inspect a completed batch
+
+Once a completed batch is under `data/raw/`, the phone can be disconnected.
 
 ```bash
-brew install iperf3
+python -m streamlit run dashboard/app.py
 ```
 
-### Verify installation
+Open [LagLens locally](http://127.0.0.1:8501). Select **50%** in the chart, then switch between **Gaming**, **Balanced**, **Video** and **Bulk**. The load inspector shows which trials exceeded a threshold. Select **P99** and **Uncapped** to investigate the largest spike in the recorded batch.
+
+To use the CLI, enter the path of a completed batch directory when prompted.
 
 ```bash
-python --version
-iperf3 --version
+printf 'Batch directory under data/raw, including the data/raw/ prefix: '
+read -r BATCH
+python -m laglens.recommend "$BATCH" --profile balanced
+python -m laglens.recommend "$BATCH" --profile bulk --json
 ```
 
-## Development Roadmap
+## How LagLens chooses a setting
 
-- [x] Repository initialization
-- [x] Development environment configuration
-- [x] Initial project structure
-- [ ] Network connectivity verification
-- [ ] Baseline latency measurement
-- [ ] TCP and UDP traffic generation
-- [ ] Automated load testing
-- [ ] Wi-Fi performance analysis
-- [ ] Bandwidth recommendation engine
-- [ ] Interactive dashboard
-- [ ] Experimental validation
+The following budgets are configurable project presets. They describe tolerances for this experiment. Actual games and video services can have different requirements.
 
-## Project Status
+| Profile | Max Δ p95 | Max Δ p99 | Max Δ jitter | Max loaded misses | Selection among passing settings |
+|:--|--:|--:|--:|--:|:--|
+| Gaming | 5 ms | 15 ms | 2 ms | 0.5% | Highest tested cap |
+| Balanced | 10 ms | 25 ms | 3 ms | 1% | Highest tested cap |
+| Video | 20 ms | 40 ms | 5 ms | 1% | Highest tested cap |
+| Bulk | — | — | — | 1% | Highest median received Mbps, including uncapped |
 
-Under active development.
+For the recorded Balanced profile, **202.48 Mbps** was the highest tested cap that passed all three trials. Values between 25% and 50% were untested. LagLens reports a recommendation and leaves device settings unchanged.
 
-## Author
+## Scope
 
-Abhishek Kumar Singh
+This experiment measures the local Wi-Fi path and processing on both endpoints. It cannot isolate queueing, interference or CPU scheduling as the cause of a delay. It also cannot predict latency to an internet game server. Recalibrate after changing the hardware, placement or radio conditions.
+
+**Author** · Abhishek Kumar Singh
