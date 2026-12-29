@@ -29,6 +29,18 @@ def check_window(seconds, total, first, last):
         )
 
 
+def bitrate_args(mbps):
+    """Generate optional iPerf3 bitrate arguments."""
+
+    if mbps is None:
+        return []
+
+    if not 0.001 <= mbps <= 10000:
+        raise ValueError("Invalid TCP target.")
+
+    return ["-b", str(round(mbps * 1_000_000))]
+
+
 def loaded(phone, mbps):
 
     cmd = [
@@ -37,7 +49,7 @@ def loaded(phone, mbps):
         "-c", phone,
         "-R",
         "-P", "1",
-        "-b", str(round(mbps * 1_000_000)),
+        *bitrate_args(mbps),
         "-t", "45",
         "-i", "1",
         "--connect-timeout", "3000",
