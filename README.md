@@ -1,5 +1,7 @@
 # LagLens
 
+[![CI · develop](https://github.com/absksync/laglens/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/absksync/laglens/actions/workflows/ci.yml)
+
 **How fast can a download run before it slows down interactive traffic?**
 
 LagLens measures UDP round-trip time while an Android hotspot sends a TCP download to a Mac. It compares each loaded trial with its own idle baseline, then recommends a tested download setting for a selected application profile.
