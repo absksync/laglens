@@ -50,6 +50,9 @@ flowchart TD
     G --> H["Validate and flatten trials"]
     H --> I["CSV export"]
     H --> J["Evaluate profile limits"]
+    H --> M["Export trial summaries"]
+    M --> N["Validate offline sample"]
+    N --> J
     J --> K["Command line"]
     J --> L["Streamlit dashboard"]
 ```
@@ -63,6 +66,7 @@ flowchart TD
 | Measure RTT and echo numbered probes | [udp_client.py](../laglens/udp_client.py), [udp_server.py](../laglens/udp_server.py) |
 | Coordinate load and compute per-phase statistics | [load.py](../laglens/load.py), [metrics.py](../laglens/metrics.py) |
 | Validate reports and produce CSV rows | [export.py](../laglens/export.py) |
+| Export and validate offline summaries | [sample.py](../laglens/sample.py), [dataset.py](../laglens/dataset.py) |
 | Apply budgets and rank eligible settings | [profiles.py](../laglens/profiles.py), [recommend.py](../laglens/recommend.py) |
 | Display comparisons and inspect individual trials | [app.py](../dashboard/app.py) |
 
@@ -82,4 +86,9 @@ flowchart TD
 
 The default seed of 42 fixes the shuffled sequence within each block. It does not reproduce the radio environment. The runner rebuilds the plan from the original calibration and seed, locks the plan during execution and checks existing checkpoints before resuming. A completed trial is written to a temporary file and renamed into place.
 
-The CLI and dashboard both load the trial JSON, call `flatten` and use `evaluate`. CSV export can include a partial batch. Recommendations require a complete batch. A standalone `load_*.json` report cannot replace a scheduled checkpoint.
+## Two ways to reproduce a recommendation
+
+Both the CLI and dashboard pass trial summaries to the same `evaluate` function.
+
+- **Local batch.** `read_batch` reads the schedule and calls `flatten` on each trial report. CSV export can include a partial batch. Recommendations require a complete batch. A standalone `load_*.json` report cannot replace a scheduled checkpoint.
+- **Offline sample.** `read_sample` checks the format, allowed fields, probe counts, paired changes and coverage of all seven settings across three blocks. The exporter compares all four profile reports before and after serialization. The [recorded sample](../examples/hotspot.json) preserves the inputs to the ranking rules. It omits individual probe timings, so recalculating percentiles requires the original reports.

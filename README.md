@@ -1,12 +1,12 @@
 # LagLens
 
-[![CI · develop](https://github.com/absksync/laglens/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/absksync/laglens/actions/workflows/ci.yml)
+[![CI · main](https://github.com/absksync/laglens/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/absksync/laglens/actions/workflows/ci.yml)
 
 **How fast can a download run before it slows down interactive traffic?**
 
 LagLens measures UDP round-trip time while an Android hotspot sends a TCP download to a Mac. It compares each loaded trial with its own idle baseline, then recommends a tested download setting for a selected application profile.
 
-[Run an experiment](docs/runbook.md) · [Architecture and metrics](docs/architecture.md) · [Dashboard](dashboard/app.py) · [Tests](tests/)
+[Run an experiment](docs/runbook.md) · [Architecture and metrics](docs/architecture.md) · [Dashboard](dashboard/app.py) · [Tests](tests/) · [Changelog](CHANGELOG.md)
 
 [Try the offline demo](#try-it) · [View the recorded sample](examples/hotspot.json)
 
@@ -43,11 +43,24 @@ No loaded probes missed the one-second deadline in this batch. One uncapped tria
 Use Python 3.13 on macOS or Linux. The dashboard includes a recorded sample from 21 paired trials. Once the dependencies are installed, you can explore the sample offline without a phone, iPerf3 or a Wi-Fi connection. Live collection requires a Mac and an Android hotspot.
 
 ```bash
-git clone --branch develop https://github.com/absksync/laglens.git
+git clone https://github.com/absksync/laglens.git
 cd laglens
 python3.13 -m venv .venv
 source .venv/bin/activate
+python -m laglens.recommend examples/hotspot.json --profile balanced
+```
+
+The command-line demo uses only the Python standard library. The final line should match the recorded result.
+
+```text
+Recommended cap: 202.48 Mbps (25%) | Median Rx 202.46 Mbps
+```
+
+Install the dashboard dependencies and run the full test suite in the same environment.
+
+```bash
 python -m pip install -r requirements-dashboard.txt
+python -m pip check
 python -m unittest discover -s tests
 ```
 
@@ -63,7 +76,7 @@ Open [LagLens locally](http://127.0.0.1:8501). With no local batch, the dashboar
 2. Switch to **Bulk**. The selection stays at 50% so you can compare the same three trials under different limits.
 3. Select **P99** and **Uncapped**. Compare the largest increase with the three-trial median.
 
-You can also run the recommendation engine directly, without launching Streamlit.
+Press Control+C to stop the dashboard. Compare the two ranking rules from the same terminal.
 
 ```bash
 python -m laglens.recommend examples/hotspot.json --profile balanced
