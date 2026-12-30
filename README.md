@@ -8,6 +8,10 @@ LagLens measures UDP round-trip time while an Android hotspot sends a TCP downlo
 
 [Run an experiment](docs/runbook.md) · [Architecture and metrics](docs/architecture.md) · [Dashboard](dashboard/app.py) · [Tests](tests/)
 
+[Try the offline demo](#try-it) · [View the recorded sample](examples/hotspot.json)
+
+![LagLens Bulk view showing the recommended 809.92 Mbps cap and 756.06 Mbps median received rate](docs/dashboard.webp)
+
 ## What happened on one Wi-Fi 6 hotspot
 
 The Mac received **202.46 Mbps** at the 25% setting. All three trials met the Balanced limits, and the median increase in p95 round-trip time was **0.887 ms**. At 50%, throughput roughly doubled to **404.93 Mbps**, but only one trial passed.
@@ -36,7 +40,7 @@ No loaded probes missed the one-second deadline in this batch. One uncapped tria
 
 ## Try it
 
-Use Python 3.13. Run all commands from the project root. For a new checkout of the development branch, start here.
+Use Python 3.13 on macOS or Linux. The dashboard includes a recorded sample from 21 paired trials. Once the dependencies are installed, you can explore the sample offline without a phone, iPerf3 or a Wi-Fi connection. Live collection requires a Mac and an Android hotspot.
 
 ```bash
 git clone --branch develop https://github.com/absksync/laglens.git
@@ -47,17 +51,30 @@ python -m pip install -r requirements-dashboard.txt
 python -m unittest discover -s tests
 ```
 
-The tests run without the phone. Git excludes local measurements, so a fresh checkout has no recorded batches. To collect one, follow the [Mac and Android setup guide](docs/runbook.md).
-
-### Inspect a completed batch
-
-Once a completed batch is under `data/raw/`, the phone can be disconnected.
+### Explore the sample
 
 ```bash
 python -m streamlit run dashboard/app.py
 ```
 
-Open [LagLens locally](http://127.0.0.1:8501). Select **50%** in the chart, then switch between **Gaming**, **Balanced**, **Video** and **Bulk**. The load inspector shows which trials exceeded a threshold. Select **P99** and **Uncapped** to investigate the largest spike in the recorded batch.
+Open [LagLens locally](http://127.0.0.1:8501). With no local batch, the dashboard automatically loads **Sample · Wi-Fi 6 hotspot**. If you already have local batches, select the sample in the sidebar.
+
+1. Choose **Balanced**, select **50%** in the chart and inspect the two failed trials.
+2. Switch to **Bulk**. The selection stays at 50% so you can compare the same three trials under different limits.
+3. Select **P99** and **Uncapped**. Compare the largest increase with the three-trial median.
+
+You can also run the recommendation engine directly, without launching Streamlit.
+
+```bash
+python -m laglens.recommend examples/hotspot.json --profile balanced
+python -m laglens.recommend examples/hotspot.json --profile bulk
+```
+
+The sample retains per-trial summaries, including radio readings. It omits device identifiers, addresses, timestamps and individual probe records. You can reproduce profile rankings from these summaries. Recomputing percentiles from individual replies requires the original private reports.
+
+### Inspect your own batch
+
+Follow the [two-device guide](docs/runbook.md) to collect a new batch. LagLens lists local batches first and keeps them under the Git-ignored `data/raw/` directory.
 
 To use the CLI, enter the path of a completed batch directory when prompted.
 

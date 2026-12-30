@@ -5,29 +5,15 @@ from pathlib import Path
 
 import streamlit as st
 
-from laglens.export import flatten
+from laglens.dataset import SAMPLE, SAMPLE_LABEL, read_batch, read_sample
 from laglens.profiles import PROFILES
 from laglens.recommend import evaluate
 
 
-def read_batch(folder):
-    plan = json.loads((folder / "plan.json").read_text(encoding="utf-8"))
-    rows = []
-    seen = set()
-    for item in plan["schedule"]:
-        n = item["trial"]
-        if type(n) is not int or n < 1 or n in seen:
-            raise ValueError("Check the trial numbers in plan.json.")
-        seen.add(n)
-        file = folder / f"trial_{n:02d}.json"
-        if not file.is_file():
-            raise ValueError(f"Missing {file.name}. Select a completed batch.")
-        rows.append(flatten(item, json.loads(file.read_text(encoding="utf-8"))))
-    return rows
-
-
-def model(raw, state):
+def model(raw, state, *, sample=None):
     folders = {p.parent.name: p.parent for p in sorted(raw.glob("batch_*/plan.json"), reverse=True)}
+    if sample is not None and sample.is_file():
+        folders[SAMPLE_LABEL] = sample
     selected = state.get("batch")
     if selected not in folders:
         selected = next(iter(folders), None)
@@ -36,7 +22,8 @@ def model(raw, state):
     if not selected:
         return dict(payload, error="No batch found. Save a completed batch under data/raw and refresh.")
     try:
-        rows = read_batch(folders[selected])
+        payload["sample"] = selected == SAMPLE_LABEL
+        rows = read_sample(sample) if payload["sample"] else read_batch(folders[selected])
         reports = {p: evaluate(rows, p, **state.get("custom", {}).get(p, {}))
                    for p in PROFILES}
         payload.update(rows=rows, reports=reports)
@@ -1620,10 +1607,10 @@ export default function render({ parentElement, data, setTriggerValue }) {
               ? `<section class="card matrix" role="alert">${escape(data.error)}</section>`
               : `
           <header class="spread"><div><h1>Wi-Fi performance</h1>
-          <p class="sub">${icon("wifi", 15)}${data.demo ? "Simulated demo" : "Recorded"} · ${rows.length} paired trials · ${count.toLocaleString("en-US")} UDP probes</p></div>
+          <p class="sub">${icon("wifi", 15)}${data.sample ? "Recorded sample" : "Recorded"} · ${rows.length} paired trials · ${count.toLocaleString("en-US")} UDP probes</p></div>
           <div class="actions"><button id="data" class="btn line">${icon("data", 16)}View data</button><button id="csv" class="btn line go">${icon("download", 16)}Export CSV</button></div></header>
           ${banner()}<div class="graphrow"><section class="card chart"></section><section class="card detail" aria-live="polite"></section></div>
-          <section class="card compare"></section>${matrix()}<footer>${data.demo ? "Simulated measurements for preview. " : ""}Recommendations apply to this recorded batch. No network settings are changed.</footer>
+          <section class="card compare"></section>${matrix()}<footer>${data.sample ? "Offline sample · trial summaries only. " : ""}Recommendations apply to this recorded batch. No network settings are changed.</footer>
           <dialog aria-label="Trial measurements"></dialog>`
           }</main></div>`
     all(".nav").forEach(
@@ -1677,7 +1664,7 @@ def main():
         .stMainBlockContainer .stVerticalBlock{gap:0!important}
     </style>""")
     state = st.session_state.setdefault("glass_settings", {})
-    data = model(Path(__file__).resolve().parents[1] / "data" / "raw", state)
+    data = model(Path(__file__).resolve().parents[1] / "data" / "raw", state, sample=SAMPLE)
     glass = st.components.v2.component("laglens_glass", html='<div id="lens"></div>', css=CSS, js=JS)
     glass(key="glass_view", data=data, on_change_change=_handle_event)
 

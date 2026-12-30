@@ -53,7 +53,7 @@ class DashboardTests(unittest.TestCase):
 
         (self.batch / "trial_01.json").write_text("{}")
 
-        with patch.object(app, "flatten", return_value={}):
+        with patch("laglens.dataset.flatten", return_value={}):
 
             with self.assertRaisesRegex(
                 ValueError,
