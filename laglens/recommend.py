@@ -7,7 +7,7 @@ from pathlib import Path
 from statistics import median
 
 from .calibration import LOAD_PCTS
-from .export import flatten
+from .dataset import read_batch, read_sample
 from .profiles import PROFILES
 
 
@@ -181,6 +181,7 @@ def main():
     parser.add_argument(
         "folder",
         type=Path,
+        help="Completed batch directory or a sanitized sample JSON file",
     )
 
     parser.add_argument(
@@ -211,25 +212,7 @@ def main():
 
     try:
 
-        plan = json.loads(
-            (args.folder / "plan.json").read_text()
-        )
-
-        rows = []
-
-        for item in plan["schedule"]:
-
-            file = (
-                args.folder
-                / f"trial_{item['trial']:02d}.json"
-            )
-
-            rows.append(
-                flatten(
-                    item,
-                    json.loads(file.read_text()),
-                )
-            )
+        rows = read_sample(args.folder) if args.folder.is_file() else read_batch(args.folder)
 
         report = evaluate(
             rows,
